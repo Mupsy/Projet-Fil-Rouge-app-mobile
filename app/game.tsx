@@ -93,49 +93,51 @@ export default function GameScreen() {
         <Text style={styles.pauseText}>{isPaused ? '▶' : '⏸'}</Text>
       </TouchableOpacity>
 
-      <View style={styles.telemetryBar}>
-        {[
-          ['T', telemetry.t, false],
-          ['P', telemetry.p, true],
-          ['R', telemetry.r, true],
-          ['Y', telemetry.y, true],
-        ].map(([label, value, bipolar]: any) => (
-          <View key={label} style={styles.telemetryItem}>
-            <Text style={styles.telemetryLabel}>{label}</Text>
-            <View style={styles.telemetryBarTrack}>
-              {bipolar && <View style={styles.telemetryBarCenter} />}
-              <View
-                style={[
-                  styles.telemetryBarFill,
-                  bipolar
-                    ? { left: value >= 0 ? '50%' : `${50 + value * 50}%`, width: `${Math.abs(value) * 50}%` }
-                    : { left: 0, width: `${Math.max(0, value) * 100}%` },
-                ]}
-              />
+      <View style={styles.bottomOverlay} pointerEvents="box-none">
+        <View style={styles.telemetryBar} pointerEvents="none">
+          {[
+            ['T', telemetry.t, false],
+            ['P', telemetry.p, true],
+            ['R', telemetry.r, true],
+            ['Y', telemetry.y, true],
+          ].map(([label, value, bipolar]: any) => (
+            <View key={label} style={styles.telemetryItem}>
+              <Text style={styles.telemetryLabel}>{label}</Text>
+              <View style={styles.telemetryBarTrack}>
+                {bipolar && <View style={styles.telemetryBarCenter} />}
+                <View
+                  style={[
+                    styles.telemetryBarFill,
+                    bipolar
+                      ? { left: value >= 0 ? '50%' : `${50 + value * 50}%`, width: `${Math.abs(value) * 50}%` }
+                      : { left: 0, width: `${Math.max(0, value) * 100}%` },
+                  ]}
+                />
+              </View>
+              <Text style={styles.telemetryValue}>{value.toFixed(2)}</Text>
             </View>
-            <Text style={styles.telemetryValue}>{value.toFixed(2)}</Text>
+          ))}
+        </View>
+
+        <View style={styles.controls}>
+          <View style={styles.joystickZone}>
+            <Text style={styles.joystickLabel}>THROTTLE / YAW</Text>
+            <Joystick onMove={handleLeftJoystick} stickyY />
           </View>
-        ))}
-      </View>
 
-      <View style={styles.controls}>
-        <View style={styles.joystickZone}>
-          <Text style={styles.joystickLabel}>THROTTLE / YAW</Text>
-          <Joystick onMove={handleLeftJoystick} stickyY />
-        </View>
+          <View style={styles.centerControls}>
+            <TouchableOpacity style={styles.boostBtn} onPress={handleBoost}>
+              <Text style={styles.boostText}>⚡ BOOST</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.quitBtn} onPress={() => router.back()}>
+              <Text style={styles.quitText}>Quitter</Text>
+            </TouchableOpacity>
+          </View>
 
-        <View style={styles.centerControls}>
-          <TouchableOpacity style={styles.boostBtn} onPress={handleBoost}>
-            <Text style={styles.boostText}>⚡ BOOST</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.quitBtn} onPress={() => router.back()}>
-            <Text style={styles.quitText}>Quitter</Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.joystickZone}>
-          <Text style={styles.joystickLabel}>PITCH / ROLL</Text>
-          <Joystick onMove={handleRightJoystick} />
+          <View style={styles.joystickZone}>
+            <Text style={styles.joystickLabel}>PITCH / ROLL</Text>
+            <Joystick onMove={handleRightJoystick} />
+          </View>
         </View>
       </View>
 
@@ -156,15 +158,16 @@ export default function GameScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000' },
-  cameraView: { flex: 1, backgroundColor: colors.bgTop },
+  cameraView: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.bgTop },
   pauseBtn: { position: 'absolute', top: 50, right: 20, backgroundColor: 'rgba(8,10,20,0.7)', width: 50, height: 50, borderRadius: 25, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: colors.border },
   pauseText: { color: colors.textPrimary, fontSize: 24 },
+  bottomOverlay: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   telemetryBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingHorizontal: spacing.lg,
     paddingVertical: 10,
-    backgroundColor: 'rgba(5,6,15,0.85)',
+    backgroundColor: 'rgba(5,6,15,0.55)',
     borderTopWidth: 1,
     borderTopColor: colors.border,
     gap: 10,
@@ -181,7 +184,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: spacing.lg,
     paddingVertical: 15,
-    backgroundColor: 'rgba(5,6,15,0.85)',
+    paddingBottom: 25,
+    backgroundColor: 'rgba(5,6,15,0.55)',
   },
   joystickZone: { alignItems: 'center', gap: 5 },
   joystickLabel: { color: colors.textMuted, fontSize: 10, fontWeight: 'bold', letterSpacing: 1 },

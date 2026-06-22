@@ -46,8 +46,10 @@ export default function CameraFeed({ waitingLabel }: { waitingLabel: string }) {
         resizeMode="cover"
         fadeDuration={0}
         onLoad={(e) => {
-          const { width, height } = e.nativeEvent.source;
-          setResolution({ width, height });
+          const source = e.nativeEvent?.source;
+          if (source?.width && source?.height) {
+            setResolution({ width: source.width, height: source.height });
+          }
         }}
       />
       <View pointerEvents="none" style={styles.overlay}>
