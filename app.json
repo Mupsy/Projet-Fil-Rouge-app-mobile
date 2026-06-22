@@ -16,12 +16,29 @@
     ],
     "android": {
       "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#111827"
-      }
+      },
+      "package": "com.mupsy.dronesimulatormobile",
+      "versionCode": 3
     },
     "web": {
       "bundler": "metro",
       "output": "static"
+    },
+    "extra": {
+      "router": {
+        "origin": false
+      },
+      "eas": {
+        "projectId": "d0905d09-b3e7-4995-98e6-ffc5b698decf"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "com.mupsy.dronesimulatormobile",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     }
   }
 }
