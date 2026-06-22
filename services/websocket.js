@@ -2,6 +2,35 @@
 // (no STOMP broker exists server-side — see drone-backend WebSocketConfig).
 const WS_URL = 'wss://drone-backend.mupsy.dev/mobile';
 
+const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+// Pure-JS base64 encoding — avoids RN's native Blob/FileReader bridge, which crashes
+// with "Attempt to invoke interface method 'ReadableMap.getString' on a null object
+// reference" in standalone (non-Expo-Go) builds.
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let result = '';
+  let i = 0;
+  for (; i + 2 < bytes.length; i += 3) {
+    result += BASE64_CHARS[bytes[i] >> 2];
+    result += BASE64_CHARS[((bytes[i] & 3) << 4) | (bytes[i + 1] >> 4)];
+    result += BASE64_CHARS[((bytes[i + 1] & 15) << 2) | (bytes[i + 2] >> 6)];
+    result += BASE64_CHARS[bytes[i + 2] & 63];
+  }
+  const remaining = bytes.length - i;
+  if (remaining === 1) {
+    result += BASE64_CHARS[bytes[i] >> 2];
+    result += BASE64_CHARS[(bytes[i] & 3) << 4];
+    result += '==';
+  } else if (remaining === 2) {
+    result += BASE64_CHARS[bytes[i] >> 2];
+    result += BASE64_CHARS[((bytes[i] & 3) << 4) | (bytes[i + 1] >> 4)];
+    result += BASE64_CHARS[(bytes[i + 1] & 15) << 2];
+    result += '=';
+  }
+  return result;
+}
+
 class WebSocketService {
   constructor() {
     this.ws = null;
@@ -13,6 +42,7 @@ class WebSocketService {
   connect() {
     try {
       const ws = new WebSocket(WS_URL);
+      ws.binaryType = 'arraybuffer';
       this.ws = ws;
 
       ws.onopen = () => this._emitStatus('connected');
@@ -41,14 +71,10 @@ class WebSocketService {
     this.messageListeners.forEach((cb) => cb(parsed));
   }
 
-  _handleBinaryFrame(blob) {
+  _handleBinaryFrame(arrayBuffer) {
     try {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const uri = reader.result;
-        this.frameListeners.forEach((cb) => cb(uri));
-      };
-      reader.readAsDataURL(blob);
+      const uri = `data:image/jpeg;base64,${arrayBufferToBase64(arrayBuffer)}`;
+      this.frameListeners.forEach((cb) => cb(uri));
     } catch (e) {}
   }
 
