@@ -7,7 +7,14 @@ const RADIUS = 60;  // rayon max du stick
 const OUTER = 140;  // taille du cercle extérieur
 const INNER = 50;   // taille du stick
 
-export default function Joystick({ onMove }: { onMove: (data: { x: number; y: number }) => void }) {
+export default function Joystick({
+  onMove,
+  stickyY = false,
+}: {
+  onMove: (data: { x: number; y: number }) => void;
+  /** When true, the Y axis doesn't spring back to center on release (real throttle-stick behavior). */
+  stickyY?: boolean;
+}) {
   const stickX = useSharedValue(0);
   const stickY = useSharedValue(0);
 
@@ -24,8 +31,12 @@ export default function Joystick({ onMove }: { onMove: (data: { x: number; y: nu
 
   const release = () => {
     stickX.value = withSpring(0, { damping: 15, stiffness: 200 });
-    stickY.value = withSpring(0, { damping: 15, stiffness: 200 });
-    onMove({ x: 0, y: 0 });
+    if (stickyY) {
+      onMove({ x: 0, y: normalize(stickY.value) });
+    } else {
+      stickY.value = withSpring(0, { damping: 15, stiffness: 200 });
+      onMove({ x: 0, y: 0 });
+    }
   };
 
   const animatedStyle = useAnimatedStyle(() => ({

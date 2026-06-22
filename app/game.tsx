@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, Text, Image } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Text } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
 import { router } from 'expo-router';
 import Joystick from '../components/Joystick';
 import HUD from '../components/HUD';
+import CameraFeed from '../components/CameraFeed';
 import websocketService from '../services/websocket';
 import { updatePosition, updateBattery } from '../store/slices/droneSlice';
 import { setGameState } from '../store/slices/gameSlice';
@@ -11,50 +12,52 @@ import { colors, radii, spacing } from '../constants/theme';
 
 const BOOST_THROTTLE = 1;
 const BOOST_DURATION_MS = 800;
+const SEND_RATE_MS = 50; // 20Hz continuous link, independent of touch events — matches DroneInputs on the backend
 
 export default function GameScreen() {
   const dispatch = useDispatch();
   const drone = useSelector((state: any) => state.drone);
   const [isPaused, setIsPaused] = useState(false);
-  const [frameUri, setFrameUri] = useState<string | null>(null);
   const [wsStatus, setWsStatus] = useState<'connecting' | 'connected' | 'disconnected' | 'error'>('connecting');
+  const [telemetry, setTelemetry] = useState({ t: 0, p: 0, r: 0, y: 0 });
 
   // Inputs from both joysticks merged into one continuous DroneInputs payload {t,p,r,y}
   const inputs = useRef({ t: 0, p: 0, r: 0, y: 0 });
   const boostUntil = useRef(0);
 
-  const sendMergedInputs = () => {
-    const boosted = Date.now() < boostUntil.current;
-    websocketService.sendInputs({
-      ...inputs.current,
-      t: boosted ? BOOST_THROTTLE : inputs.current.t,
-    });
-  };
-
   useEffect(() => {
     websocketService.connect();
     const offStatus = websocketService.onStatusChange(setWsStatus);
-    const offFrame = websocketService.onFrame(setFrameUri);
     const offMessage = websocketService.onMessage((payload: any) => dispatch(setGameState(payload)));
+
+    // Send the current stick state on a fixed clock so the link stays alive even while
+    // a stick is held steady (touch events only fire on movement, not while idle).
+    const sendInterval = setInterval(() => {
+      const boosted = Date.now() < boostUntil.current;
+      websocketService.sendInputs({
+        ...inputs.current,
+        t: boosted ? BOOST_THROTTLE : inputs.current.t,
+      });
+    }, SEND_RATE_MS);
 
     const batteryInterval = setInterval(() => {
       dispatch(updateBattery(drone.battery - 0.1));
     }, 1000);
 
     return () => {
+      clearInterval(sendInterval);
       clearInterval(batteryInterval);
       offStatus();
-      offFrame();
       offMessage();
       websocketService.disconnect();
     };
   }, []);
 
-  // Joystick GAUCHE — Throttle (t) + Yaw (y)
+  // Joystick GAUCHE — Throttle (t, sticky) + Yaw (y, auto-centré)
   const handleLeftJoystick = (data: { x: number; y: number }) => {
     inputs.current.t = -data.y;
     inputs.current.y = data.x;
-    sendMergedInputs();
+    setTelemetry({ ...inputs.current });
     dispatch(updatePosition({
       x: drone.position.x,
       y: drone.position.y + (-data.y * 0.5),
@@ -66,7 +69,7 @@ export default function GameScreen() {
   const handleRightJoystick = (data: { x: number; y: number }) => {
     inputs.current.p = -data.y;
     inputs.current.r = data.x;
-    sendMergedInputs();
+    setTelemetry({ ...inputs.current });
     dispatch(updatePosition({
       x: drone.position.x + (data.x * 0.5),
       y: drone.position.y,
@@ -76,24 +79,12 @@ export default function GameScreen() {
 
   const handleBoost = () => {
     boostUntil.current = Date.now() + BOOST_DURATION_MS;
-    sendMergedInputs();
   };
 
   return (
     <View style={styles.container}>
       <View style={styles.cameraView}>
-        {frameUri ? (
-          <Image source={{ uri: frameUri }} style={styles.cameraFeed} resizeMode="cover" />
-        ) : (
-          <>
-            <Text style={styles.cameraText}>
-              {wsStatus === 'connected' ? '📡 En attente du flux Unity…' : '📡 Connexion au backend…'}
-            </Text>
-            <Text style={styles.positionText}>
-              X:{drone.position.x.toFixed(1)} Y:{drone.position.y.toFixed(1)} Z:{drone.position.z.toFixed(1)}
-            </Text>
-          </>
-        )}
+        <CameraFeed waitingLabel={wsStatus === 'connected' ? '📡 En attente du flux Unity…' : '📡 Connexion au backend…'} />
       </View>
 
       <HUD />
@@ -102,10 +93,35 @@ export default function GameScreen() {
         <Text style={styles.pauseText}>{isPaused ? '▶' : '⏸'}</Text>
       </TouchableOpacity>
 
+      <View style={styles.telemetryBar}>
+        {[
+          ['T', telemetry.t, false],
+          ['P', telemetry.p, true],
+          ['R', telemetry.r, true],
+          ['Y', telemetry.y, true],
+        ].map(([label, value, bipolar]: any) => (
+          <View key={label} style={styles.telemetryItem}>
+            <Text style={styles.telemetryLabel}>{label}</Text>
+            <View style={styles.telemetryBarTrack}>
+              {bipolar && <View style={styles.telemetryBarCenter} />}
+              <View
+                style={[
+                  styles.telemetryBarFill,
+                  bipolar
+                    ? { left: value >= 0 ? '50%' : `${50 + value * 50}%`, width: `${Math.abs(value) * 50}%` }
+                    : { left: 0, width: `${Math.max(0, value) * 100}%` },
+                ]}
+              />
+            </View>
+            <Text style={styles.telemetryValue}>{value.toFixed(2)}</Text>
+          </View>
+        ))}
+      </View>
+
       <View style={styles.controls}>
         <View style={styles.joystickZone}>
           <Text style={styles.joystickLabel}>THROTTLE / YAW</Text>
-          <Joystick onMove={handleLeftJoystick} />
+          <Joystick onMove={handleLeftJoystick} stickyY />
         </View>
 
         <View style={styles.centerControls}>
@@ -140,12 +156,25 @@ export default function GameScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000' },
-  cameraView: { flex: 1, backgroundColor: colors.bgTop, justifyContent: 'center', alignItems: 'center' },
-  cameraFeed: { width: '100%', height: '100%' },
-  cameraText: { color: colors.textPrimary, fontSize: 20, marginBottom: 20 },
-  positionText: { color: colors.textSecondary, fontSize: 14 },
+  cameraView: { flex: 1, backgroundColor: colors.bgTop },
   pauseBtn: { position: 'absolute', top: 50, right: 20, backgroundColor: 'rgba(8,10,20,0.7)', width: 50, height: 50, borderRadius: 25, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: colors.border },
   pauseText: { color: colors.textPrimary, fontSize: 24 },
+  telemetryBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 10,
+    backgroundColor: 'rgba(5,6,15,0.85)',
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    gap: 10,
+  },
+  telemetryItem: { flex: 1, alignItems: 'center', gap: 4 },
+  telemetryLabel: { color: colors.neonBlue, fontSize: 10, fontWeight: '700', letterSpacing: 1 },
+  telemetryBarTrack: { width: '100%', height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.08)', overflow: 'hidden', position: 'relative' },
+  telemetryBarCenter: { position: 'absolute', left: '50%', top: 0, bottom: 0, width: 1, backgroundColor: colors.border },
+  telemetryBarFill: { position: 'absolute', top: 0, bottom: 0, backgroundColor: colors.neonBlue },
+  telemetryValue: { color: colors.textMuted, fontSize: 10, fontFamily: 'monospace' },
   controls: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -153,8 +182,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: 15,
     backgroundColor: 'rgba(5,6,15,0.85)',
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
   },
   joystickZone: { alignItems: 'center', gap: 5 },
   joystickLabel: { color: colors.textMuted, fontSize: 10, fontWeight: 'bold', letterSpacing: 1 },
